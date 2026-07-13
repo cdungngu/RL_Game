@@ -1,0 +1,8 @@
+# Experiment 1: Vanilla DQN baseline.
+# One-step TD target, uniform replay, plain Nature-CNN Q-network.
+extends: base.yaml
+
+algorithm:
+  name: dqn
+  double_dqn: false
+  dueling: false

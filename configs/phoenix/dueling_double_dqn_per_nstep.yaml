@@ -1,0 +1,20 @@
+# Experiment 5: Dueling Double DQN + PER + N-step returns (n=3).
+# The full "mini-Rainbow" stack for this project.
+extends: base.yaml
+
+algorithm:
+  name: dueling_double_dqn_per_nstep3
+  double_dqn: true
+  dueling: true
+
+per:
+  enabled: true
+  alpha: 0.6
+  beta_start: 0.4
+  beta_end: 1.0
+  beta_anneal_steps: 1000000
+  priority_epsilon: 1.0e-6
+
+n_step:
+  enabled: true
+  n: 3

@@ -1,0 +1,15 @@
+# Experiment 4: Dueling Double DQN + Prioritized Experience Replay.
+extends: base.yaml
+
+algorithm:
+  name: dueling_double_dqn_per
+  double_dqn: true
+  dueling: true
+
+per:
+  enabled: true
+  alpha: 0.6
+  beta_start: 0.4
+  beta_end: 1.0
+  beta_anneal_steps: 1000000
+  priority_epsilon: 1.0e-6

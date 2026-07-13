@@ -1,0 +1,60 @@
+# Base configuration shared by every Phoenix experiment.
+# Per-algorithm configs `extends: base.yaml` and override only their deltas so
+# that fair-comparison invariants (env, preprocessing, budget, seed) stay in one
+# place.
+
+env:
+  id: ALE/Phoenix-v5
+  seed: 42
+  frame_stack: 4
+  screen_size: 84
+  grayscale: true
+  sticky_action_probability: 0.25   # v5 default; stochasticity for robustness
+  full_action_space: false          # Phoenix minimal action set (Discrete(8))
+  reward_clip: true                 # training-time sign clipping; eval always raw
+  terminal_on_life_loss: false
+  noop_max: 30                       # random no-ops at reset (AtariPreprocessing)
+
+algorithm:
+  name: dqn
+  double_dqn: false        # toggles Double DQN target
+  dueling: false           # toggles Dueling network architecture
+  gamma: 0.99
+  learning_rate: 0.0001
+  batch_size: 32
+  replay_capacity: 100000  # ~5.6 GB uint8 for (4,84,84) obs+next_obs; scale to RAM
+  learning_starts: 20000
+  train_frequency: 4       # gradient step every 4 env steps
+  target_update_frequency: 10000  # hard target sync (env steps)
+  gradient_clip_norm: 10.0
+
+exploration:
+  epsilon_start: 1.0
+  epsilon_end: 0.01
+  # Units below are ENVIRONMENT STEPS (agent decisions AFTER frame_skip=4),
+  # NOT raw ALE frames. 1,000,000 env steps ~= 4,000,000 ALE frames.
+  epsilon_decay_steps: 1000000    # linear anneal over the first 1M env steps
+
+per:
+  enabled: false
+  alpha: 0.6
+  beta_start: 0.4
+  beta_end: 1.0
+  beta_anneal_steps: 1000000      # environment steps (see note above)
+  priority_epsilon: 1.0e-6
+
+n_step:
+  enabled: false
+  n: 3
+
+training:
+  # Environment steps (agent decisions after frame_skip=4). 10M env steps
+  # ~= 40M ALE frames. All *_steps / *_frequency / *_interval below are env steps.
+  total_timesteps: 10000000
+  seed: 42
+  device: auto
+  checkpoint_interval: 100000
+  log_interval: 1000
+  evaluation_interval: 100000
+  evaluation_episodes: 10
+  output_dir: outputs/phoenix
