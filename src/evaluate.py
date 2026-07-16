@@ -1,8 +1,8 @@
 """Evaluate a trained checkpoint: greedy rollout, metrics, optional video and
 per-step action/Q CSV.
 
-    python -m src.evaluate --checkpoint outputs/phoenix/phoenix_dqn_seed42/checkpoints/final.pt \
-        --config configs/phoenix/dqn.yaml --episodes 10 --record-video
+    python -m src.evaluate --checkpoint outputs/phoenix/phoenix_dueling_double_dqn_per_nstep3_seed2026/checkpoints/final.pt \
+        --episodes 10 --record-video
 
 The config is needed to rebuild the *identical* preprocessing; if omitted we fall
 back to the ``config.yaml`` saved next to the checkpoint's run directory.
@@ -51,8 +51,9 @@ def evaluate(checkpoint: str, config: Optional[str], episodes: int,
                                video_episode_trigger=trigger)
 
     # Build the agent shell (buffer unused at eval) and load weights.
-    from .buffers.replay_buffer import ReplayBuffer
-    dummy_buf = ReplayBuffer(1, spec.obs_shape, device, seed=seed)
+    from .buffers.prioritized import PrioritizedReplayBuffer
+    dummy_buf = PrioritizedReplayBuffer(1, spec.obs_shape, device, alpha=float(cfg.per.alpha),
+                                        seed=seed, priority_epsilon=float(cfg.per.priority_epsilon))
     agent = DQNAgent(spec.obs_shape, spec.n_actions, cfg, device, dummy_buf, seed=seed)
     agent.load(checkpoint, map_location=device)
     agent.online.eval()

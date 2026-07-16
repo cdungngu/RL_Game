@@ -1,7 +1,7 @@
 """Task 3/6 network tests: shapes, flatten inference, dueling aggregation, grads."""
 import torch
 
-from src.networks.q_network import NatureCNN, QNetwork, DuelingQNetwork, build_q_network
+from src.networks.q_network import NatureCNN, DuelingQNetwork
 
 OBS_SHAPE = (4, 84, 84)
 N_ACTIONS = 8
@@ -13,13 +13,6 @@ def test_encoder_flatten_inferred():
     # And it is inferred, so a different screen size yields a different dim.
     enc_small = NatureCNN((4, 42, 42))
     assert enc_small.feature_dim != enc.feature_dim
-
-
-def test_qnetwork_output_shape():
-    net = QNetwork(OBS_SHAPE, N_ACTIONS)
-    x = torch.randint(0, 256, (5, *OBS_SHAPE), dtype=torch.uint8)
-    out = net(x)
-    assert out.shape == (5, N_ACTIONS)
 
 
 def test_dueling_output_and_intermediate_shapes():
@@ -61,14 +54,7 @@ def test_dueling_gradients_reach_both_streams():
     assert a_grad is not None and a_grad.abs().sum() > 0
 
 
-def test_build_factory_switch():
-    plain = build_q_network(OBS_SHAPE, N_ACTIONS, dueling=False)
-    duel = build_q_network(OBS_SHAPE, N_ACTIONS, dueling=True)
-    assert isinstance(plain, QNetwork)
-    assert isinstance(duel, DuelingQNetwork)
-
-
 def test_cpu_forward_runs():
-    net = build_q_network(OBS_SHAPE, N_ACTIONS, dueling=False).to("cpu")
+    net = DuelingQNetwork(OBS_SHAPE, N_ACTIONS).to("cpu")
     x = torch.zeros((2, *OBS_SHAPE), dtype=torch.uint8)
     assert net(x).shape == (2, N_ACTIONS)

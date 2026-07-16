@@ -1,14 +1,28 @@
-# Experiment 5: Dueling Double DQN + PER + N-step returns (n=3).
-# The full "mini-Rainbow" stack for this project.
-extends: base.yaml
+# Final training configuration: Dueling Double DQN + PER + 3-step returns.
+env:
+  id: ALE/Phoenix-v5
+  seed: 42
+  frame_stack: 4
+  screen_size: 84
+  grayscale: true
+  sticky_action_probability: 0.25
+  full_action_space: false
+  reward_clip: true
+  terminal_on_life_loss: false
+  noop_max: 30
 
 algorithm:
   name: dueling_double_dqn_per_nstep3
-  double_dqn: true
-  dueling: true
+  gamma: 0.99
+  learning_rate: 0.0001
+  batch_size: 32
+  replay_capacity: 100000
+  learning_starts: 20000
+  train_frequency: 4
+  target_update_frequency: 10000
+  gradient_clip_norm: 10.0
 
 per:
-  enabled: true
   alpha: 0.6
   beta_start: 0.4
   beta_end: 1.0
@@ -16,5 +30,19 @@ per:
   priority_epsilon: 1.0e-6
 
 n_step:
-  enabled: true
   n: 3
+
+exploration:
+  epsilon_start: 1.0
+  epsilon_end: 0.01
+  epsilon_decay_steps: 1000000
+
+training:
+  total_timesteps: 10000000
+  seed: 42
+  device: auto
+  checkpoint_interval: 100000
+  log_interval: 1000
+  evaluation_interval: 100000
+  evaluation_episodes: 10
+  output_dir: outputs/phoenix

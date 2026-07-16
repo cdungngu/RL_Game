@@ -1,12 +1,4 @@
-"""Unified training entrypoint for every DQN variant.
-
-    python -m src.train --config configs/phoenix/dqn.yaml
-    python -m src.train --config configs/phoenix/dueling_double_dqn_per_nstep.yaml \
-        --set training.total_timesteps=20000   # short smoke run
-
-The same loop trains DQN, Double, Dueling-Double, +PER and +N-step; only the
-config (and the lazily-built buffer / accumulator) changes.
-"""
+"""Train the final Dueling Double DQN + PER + N-step Phoenix agent."""
 from __future__ import annotations
 
 import argparse
@@ -30,25 +22,20 @@ from .utils.seeding import seed_everything
 
 # --------------------------------------------------------------------- builders
 def build_replay_buffer(cfg, obs_shape, device, seed):
-    """Uniform or prioritized buffer, chosen by config (lazy import)."""
+    """Build proportional prioritized replay."""
     capacity = int(cfg.algorithm.replay_capacity)
-    if cfg.get("per", {}).get("enabled", False):
-        from .buffers.prioritized import PrioritizedReplayBuffer
-        return PrioritizedReplayBuffer(
-            capacity, obs_shape, device,
-            alpha=float(cfg.per.alpha), seed=seed,
-            priority_epsilon=float(cfg.per.priority_epsilon),
-        )
-    from .buffers.replay_buffer import ReplayBuffer
-    return ReplayBuffer(capacity, obs_shape, device, seed=seed)
+    from .buffers.prioritized import PrioritizedReplayBuffer
+    return PrioritizedReplayBuffer(
+        capacity, obs_shape, device,
+        alpha=float(cfg.per.alpha), seed=seed,
+        priority_epsilon=float(cfg.per.priority_epsilon),
+    )
 
 
 def build_nstep(cfg):
-    """N-step accumulator if enabled, else None (1-step)."""
-    if cfg.get("n_step", {}).get("enabled", False):
-        from .buffers.nstep import NStepAccumulator
-        return NStepAccumulator(n=int(cfg.n_step.n), gamma=float(cfg.algorithm.gamma))
-    return None
+    """Build the configured N-step accumulator (n=3 by default)."""
+    from .buffers.nstep import NStepAccumulator
+    return NStepAccumulator(n=int(cfg.n_step.n), gamma=float(cfg.algorithm.gamma))
 
 
 def run_dir_for(cfg, seed) -> str:
@@ -101,11 +88,9 @@ def train(cfg, run_dir: Optional[str] = None, progress: bool = True,
     eps_start = float(cfg.exploration.epsilon_start)
     eps_end = float(cfg.exploration.epsilon_end)
     eps_decay = float(cfg.exploration.epsilon_decay_steps)
-    per_enabled = agent.prioritized
-    if per_enabled:
-        beta_start = float(cfg.per.beta_start)
-        beta_end = float(cfg.per.beta_end)
-        beta_anneal = float(cfg.per.beta_anneal_steps)
+    beta_start = float(cfg.per.beta_start)
+    beta_end = float(cfg.per.beta_end)
+    beta_anneal = float(cfg.per.beta_anneal_steps)
 
     start_step = 0
     if resume:
@@ -146,15 +131,11 @@ def train(cfg, run_dir: Optional[str] = None, progress: bool = True,
         action = agent.select_action(obs, epsilon)
         next_obs, reward, terminated, truncated, info = env.step(action)
 
-        # Route the transition through the N-step accumulator (or directly).
-        if nstep is not None:
-            for tr in nstep.push(obs, action, reward, next_obs, terminated, truncated):
+        for tr in nstep.push(obs, action, reward, next_obs, terminated, truncated):
+            buffer.add(*tr)
+        if terminated or truncated:
+            for tr in nstep.flush():
                 buffer.add(*tr)
-            if terminated or truncated:
-                for tr in nstep.flush():
-                    buffer.add(*tr)
-        else:
-            buffer.add(obs, action, float(reward), next_obs, terminated, truncated)
 
         obs = next_obs
 
@@ -172,13 +153,11 @@ def train(cfg, run_dir: Optional[str] = None, progress: bool = True,
 
         # Learn.
         if global_step > learning_starts and global_step % train_frequency == 0:
-            beta = (linear_schedule(global_step, beta_start, beta_end, beta_anneal)
-                    if per_enabled else None)
+            beta = linear_schedule(global_step, beta_start, beta_end, beta_anneal)
             metrics = agent.train_step(beta=beta)
             if metrics is not None:
                 last_metrics = metrics
-                if per_enabled:
-                    last_metrics["per/beta"] = beta
+                last_metrics["per/beta"] = beta
 
         # Hard target sync.
         if global_step % target_update_frequency == 0:
@@ -200,7 +179,7 @@ def train(cfg, run_dir: Optional[str] = None, progress: bool = True,
                 "train/fps": fps,
                 "train/lr": agent.optimizer.param_groups[0]["lr"],
                 "train/recent_return_mean": recent_return,
-                **({"per/beta": last_metrics.get("per/beta")} if per_enabled else {}),
+                "per/beta": last_metrics.get("per/beta"),
             })
 
         # Evaluation.
@@ -284,8 +263,8 @@ def _read_eval_csv(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train a DQN-family agent on Phoenix")
-    parser.add_argument("--config", required=True)
+    parser = argparse.ArgumentParser(description="Train the final Phoenix agent")
+    parser.add_argument("--config", default="configs/phoenix/dueling_double_dqn_per_nstep.yaml")
     parser.add_argument("--set", nargs="*", default=None, help="Overrides key=value")
     parser.add_argument("--run-dir", default=None)
     parser.add_argument("--resume", default=None,

@@ -1,9 +1,0 @@
-# Experiment 2: Double DQN.
-# Same as vanilla DQN but the target decouples action-selection (online net)
-# from action-evaluation (target net) to curb Q-value overestimation.
-extends: base.yaml
-
-algorithm:
-  name: double_dqn
-  double_dqn: true
-  dueling: false

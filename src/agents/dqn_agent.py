@@ -1,25 +1,4 @@
-"""The configurable DQN agent.
-
-A *single* agent implements the whole family. Behaviour is switched by config,
-not by copy-pasted trainers:
-
-* ``algorithm.dueling``    -> plain vs dueling Q-network (via the network factory)
-* ``algorithm.double_dqn`` -> 1-step max target vs Double-DQN decoupled target
-* ``per.enabled``          -> importance-sampling weights + priority updates
-* N-step                   -> handled transparently: the buffer stores the
-  discounted n-step return in ``reward`` and the actual step count in ``n_steps``,
-  so the bootstrap discount becomes ``gamma ** n_steps`` per sample.
-
-Target computation (general form used by every variant)::
-
-    a*   = argmax_a Q_target(s', a)            # vanilla
-    a*   = argmax_a Q_online(s', a)            # double
-    y    = R^(n) + gamma^n * (1 - terminated) * Q_target(s', a*)
-    loss = mean( w_i * Huber(Q_online(s,a) - y) )
-
-The target is always computed under ``torch.no_grad()`` and the target network is
-never handed to the optimizer, so no gradient can flow into it.
-"""
+"""Dueling Double DQN agent with prioritized replay and N-step targets."""
 from __future__ import annotations
 
 from typing import Dict, Optional
@@ -28,7 +7,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from ..networks.q_network import build_q_network
+from ..networks.q_network import DuelingQNetwork
 from ..utils.checkpoint import load_checkpoint, save_checkpoint
 
 
@@ -42,14 +21,10 @@ class DQNAgent:
         self.gamma = float(algo.gamma)
         self.batch_size = int(algo.batch_size)
         self.grad_clip = float(algo.gradient_clip_norm)
-        self.double_dqn = bool(algo.double_dqn)
-        self.dueling = bool(algo.dueling)
+        self.priority_eps = float(cfg.per.priority_epsilon)
 
-        self.prioritized = bool(cfg.get("per", {}).get("enabled", False))
-        self.priority_eps = float(cfg.get("per", {}).get("priority_epsilon", 1e-6))
-
-        self.online = build_q_network(obs_shape, self.num_actions, self.dueling).to(device)
-        self.target = build_q_network(obs_shape, self.num_actions, self.dueling).to(device)
+        self.online = DuelingQNetwork(obs_shape, self.num_actions).to(device)
+        self.target = DuelingQNetwork(obs_shape, self.num_actions).to(device)
         self.target.load_state_dict(self.online.state_dict())
         self.target.eval()  # target net is never trained
 
@@ -83,11 +58,8 @@ class DQNAgent:
         """Bellman target y for a sampled batch (no gradient)."""
         with torch.no_grad():
             next_q_target = self.target(batch.next_obs)               # [B, A]
-            if self.double_dqn:
-                next_actions = self.online(batch.next_obs).argmax(dim=1, keepdim=True)
-                next_q = next_q_target.gather(1, next_actions).squeeze(1)
-            else:
-                next_q = next_q_target.max(dim=1).values
+            next_actions = self.online(batch.next_obs).argmax(dim=1, keepdim=True)
+            next_q = next_q_target.gather(1, next_actions).squeeze(1)
             discount = self.gamma ** batch.n_steps.float()           # gamma^n per sample
             y = batch.rewards + discount * (1.0 - batch.dones) * next_q
         return y
@@ -113,9 +85,8 @@ class DQNAgent:
         self.optimizer.step()
         self.learn_step += 1
 
-        if self.prioritized:
-            new_priorities = td_error.detach().abs().cpu().numpy() + self.priority_eps
-            self.buffer.update_priorities(batch.indices, new_priorities)
+        new_priorities = td_error.detach().abs().cpu().numpy() + self.priority_eps
+        self.buffer.update_priorities(batch.indices, new_priorities)
 
         with torch.no_grad():
             return {

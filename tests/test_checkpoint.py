@@ -5,7 +5,7 @@ import numpy as np
 import torch
 
 from src.agents.dqn_agent import DQNAgent
-from src.buffers import ReplayBuffer
+from src.buffers import PrioritizedReplayBuffer
 from tests.conftest import build_agent_cfg
 
 OBS_SHAPE = (4, 42, 42)
@@ -23,7 +23,7 @@ def _fill_buffer(buf, n=32):
 
 def _agent():
     cfg = build_agent_cfg(batch_size=8)
-    buf = ReplayBuffer(100, OBS_SHAPE, DEVICE, seed=0)
+    buf = PrioritizedReplayBuffer(100, OBS_SHAPE, DEVICE, seed=0)
     _fill_buffer(buf)
     return DQNAgent(OBS_SHAPE, N_ACTIONS, cfg, DEVICE, buf, seed=0), cfg
 
@@ -60,7 +60,7 @@ def test_save_and_load_roundtrip(tmp_path):
     path = os.path.join(tmp_path, "ckpt.pt")
     agent.save(path, extra={"global_step": 3})
 
-    buf2 = ReplayBuffer(100, OBS_SHAPE, DEVICE, seed=1)
+    buf2 = PrioritizedReplayBuffer(100, OBS_SHAPE, DEVICE, seed=1)
     agent2 = DQNAgent(OBS_SHAPE, N_ACTIONS, cfg, DEVICE, buf2, seed=1)
     # Different random init -> params differ before load.
     assert not _params_equal(agent.online, agent2.online)

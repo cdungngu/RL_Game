@@ -1,7 +1,7 @@
 """Prioritized Experience Replay (proportional variant, Schaul et al. 2016).
 
-Built on the uniform :class:`ReplayBuffer` (same uint8 storage / circular index);
-adds a sum tree over ``priority**alpha`` for O(log N) proportional sampling.
+Uses internal uint8 circular storage and a sum tree over ``priority**alpha`` for
+O(log N) proportional sampling.
 
 * New transitions enter with the current **max priority** so they are sampled at
   least once before their TD error is known.
@@ -19,11 +19,11 @@ import numpy as np
 import torch
 
 from . import Batch
-from .replay_buffer import ReplayBuffer
+from .storage import TransitionStorage
 from .sum_tree import SumTree
 
 
-class PrioritizedReplayBuffer(ReplayBuffer):
+class PrioritizedReplayBuffer(TransitionStorage):
     def __init__(
         self,
         capacity: int,

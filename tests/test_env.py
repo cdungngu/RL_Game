@@ -5,7 +5,7 @@ import pytest
 from src.config import load_config
 from src.envs.phoenix import make_env_from_config, env_spec_from_config
 
-CONFIG = "configs/phoenix/dqn.yaml"
+CONFIG = "configs/phoenix/dueling_double_dqn_per_nstep.yaml"
 
 
 @pytest.fixture(scope="module")

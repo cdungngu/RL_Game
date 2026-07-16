@@ -1,8 +1,0 @@
-# Experiment 3: Dueling Double DQN.
-# Double-DQN target + dueling architecture: Q(s,a) = V(s) + A(s,a) - mean_a A(s,a).
-extends: base.yaml
-
-algorithm:
-  name: dueling_double_dqn
-  double_dqn: true
-  dueling: true

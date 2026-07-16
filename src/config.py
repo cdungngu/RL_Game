@@ -1,15 +1,6 @@
-"""Configuration loading and merging.
-
-Configs are YAML files. A config may declare ``extends: <relative-path>`` to
-inherit from a base file; the child is deep-merged on top of the parent. This
-keeps the per-algorithm configs small (only the deltas from ``base.yaml``).
-
-Nothing about the environment or the algorithm is hard-coded here; every tunable
-lives in the YAML and is surfaced through attribute access on :class:`Config`.
-"""
+"""Load the final pipeline configuration and optional CLI overrides."""
 from __future__ import annotations
 
-import copy
 import os
 from typing import Any, Dict, List
 
@@ -64,17 +55,6 @@ class AttrDict(dict):
 Config = AttrDict
 
 
-def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
-    """Recursively merge ``override`` onto a copy of ``base``."""
-    result = copy.deepcopy(base)
-    for key, value in override.items():
-        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
-            result[key] = _deep_merge(result[key], value)
-        else:
-            result[key] = copy.deepcopy(value)
-    return result
-
-
 def _load_yaml(path: str) -> Dict[str, Any]:
     with open(path, "r", encoding="utf-8") as handle:
         data = yaml.safe_load(handle) or {}
@@ -84,7 +64,7 @@ def _load_yaml(path: str) -> Dict[str, Any]:
 
 
 def load_config(path: str, overrides: List[str] | None = None) -> Config:
-    """Load a YAML config, resolving ``extends`` chains and applying CLI overrides.
+    """Load a YAML config and apply CLI overrides.
 
     Parameters
     ----------
@@ -92,20 +72,10 @@ def load_config(path: str, overrides: List[str] | None = None) -> Config:
         Path to the leaf config file.
     overrides:
         Optional list of ``dotted.key=value`` strings (from the CLI). Values are
-        parsed as YAML scalars so ``lr=0.0001`` and ``per.enabled=true`` work.
+        parsed as YAML scalars so ``training.total_timesteps=20000`` works.
     """
     path = os.path.abspath(path)
-    raw = _load_yaml(path)
-
-    extends = raw.pop("extends", None)
-    if extends is not None:
-        parent_path = os.path.join(os.path.dirname(path), extends)
-        parent = load_config(parent_path).to_dict()
-        merged = _deep_merge(parent, raw)
-    else:
-        merged = raw
-
-    cfg = Config(merged)
+    cfg = Config(_load_yaml(path))
     if overrides:
         for item in overrides:
             _apply_override(cfg, item)

@@ -1,1 +1,1 @@
-"""Agents: random baseline and the configurable DQN agent."""
+"""Final Dueling Double DQN agent."""
